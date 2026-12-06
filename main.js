@@ -206,6 +206,58 @@ class MilightSmartLight extends utils.Adapter {
     });
   }
 
+  // ---- js-controller 7/8 compatible object helpers (replace deprecated adapter methods) ----
+
+  async _getOwnObjectsByType(type) {
+    const res = await this.getObjectViewAsync('system', type, { startkey: `${this.namespace}.`, endkey: `${this.namespace}.香` });
+    return res && res.rows ? res.rows.map((row) => row.value).filter(Boolean) : [];
+  }
+
+  _fullId(id) {
+    return id.startsWith(`${this.namespace}.`) ? id : `${this.namespace}.${id}`;
+  }
+
+  async _getChannelsOfDevice(device) {
+    const deviceId = this._fullId(device);
+    const depth = deviceId.split('.').length + 1;
+    const channels = await this._getOwnObjectsByType('channel');
+    return channels.filter((obj) => obj._id.startsWith(`${deviceId}.`) && obj._id.split('.').length === depth);
+  }
+
+  async _resolveEnumId(enumName) {
+    if (enumName.startsWith('enum.')) return enumName;
+    for (const candidate of [`enum.rooms.${enumName}`, `enum.functions.${enumName}`, `enum.${enumName}`]) {
+      if (await this.getForeignObjectAsync(candidate)) return candidate;
+    }
+    return null;
+  }
+
+  async _removeMemberFromAllEnums(memberId) {
+    const res = await this.getObjectViewAsync('system', 'enum', { startkey: 'enum.', endkey: 'enum.香' });
+    for (const row of (res && res.rows) || []) {
+      const obj = row.value;
+      if (obj && obj.common && Array.isArray(obj.common.members) && obj.common.members.includes(memberId)) {
+        obj.common.members = obj.common.members.filter((member) => member !== memberId);
+        await this.setForeignObjectAsync(obj._id, obj);
+      }
+    }
+  }
+
+  async _addMemberToEnum(enumName, memberId) {
+    const enumId = await this._resolveEnumId(enumName);
+    const obj = enumId ? await this.getForeignObjectAsync(enumId) : null;
+    if (!obj) {
+      this.log.warn(`configAsync->::enum ${enumName} not found, ${memberId} was not assigned`);
+      return;
+    }
+    obj.common = obj.common || {};
+    obj.common.members = Array.isArray(obj.common.members) ? obj.common.members : [];
+    if (!obj.common.members.includes(memberId)) {
+      obj.common.members.push(memberId);
+      await this.setForeignObjectAsync(enumId, obj);
+    }
+  }
+
   async configAsync() {
     if (this.config.zones.length > 0) {
       _.forEach(this.config.zones, (zone) => {
@@ -242,8 +294,8 @@ class MilightSmartLight extends utils.Adapter {
       _.remove(this.zonesFromAdmin, (val) => val.mslZoneActive === false || _.isEmpty(val.mslZoneNumber) || _.isEmpty(val.mslGroupName) || _.isEmpty(val.mslZoneType));
     }
 
-    const groupsFromStorage = await this.getDevicesAsync();
-    const zonesFromStorage = _.flatten(await Promise.all(groupsFromStorage.map((device) => this.getChannelsOfAsync(device._id))));
+    const groupsFromStorage = await this._getOwnObjectsByType('device');
+    const zonesFromStorage = _.flatten(await Promise.all(groupsFromStorage.map((device) => this._getChannelsOfDevice(device._id))));
     let deleteZonesFromStorage = _.differenceWith(zonesFromStorage, this.zonesFromAdmin, (zoneStorage, zoneAdmin) => _.isEqual(zoneStorage.common, zoneAdmin));
 
     deleteZonesFromStorage = _.map(deleteZonesFromStorage, (zone) => this.idToDCS(zone._id));
@@ -268,17 +320,17 @@ class MilightSmartLight extends utils.Adapter {
     // MiLight-Zonen aus deleteZonesFromStorage aus dem Speicher löschen
     if (deleteZonesFromStorage.length > 0) {
       for (const DCS of deleteZonesFromStorage) {
-        await this.deleteChannelAsync(DCS.device, DCS.channel);
+        await this.delObjectAsync(`${DCS.device}.${DCS.channel}`, { recursive: true });
         this.log.debug(`configAsync->::deleted MiLight zone:${DCS.device}.${DCS.channel}`);
 
-        const channels = await this.getChannelsOfAsync(DCS.device);
+        const channels = await this._getChannelsOfDevice(DCS.device);
 
         if (channels.length < 1) {
-          await this.deleteDeviceAsync(DCS.device);
+          await this.delObjectAsync(DCS.device, { recursive: true });
           this.log.debug(`configAsync->::deleted MiLight group:${DCS.device}`);
         }
 
-        await this.deleteChannelFromEnumAsync(null, DCS.device, DCS.channel);
+        await this._removeMemberFromAllEnums(`${this.namespace}.${DCS.device}.${DCS.channel}`);
         this.log.debug(`configAsync->::${this.namespace}.${DCS.device}.${DCS.channel}: all associated enums have been deleted!`);
       }
     }
@@ -287,16 +339,16 @@ class MilightSmartLight extends utils.Adapter {
     if (this.addZonesToStorage.length > 0) {
       for (const addZone of this.addZonesToStorage) {
         // device für addZonesToStorage anlegen
-        await this.createDeviceAsync(addZone.mslGroupName, { name: addZone.mslGroupNameCommon });
+        await this.setObjectNotExistsAsync(addZone.mslGroupName, { type: 'device', common: { name: addZone.mslGroupNameCommon }, native: {} });
         this.log.debug(`configAsync->::MiLight group :${this.namespace}.${addZone.mslGroupName}: was created!`);
 
         // channel für addZonesToStorage anlegen
-        await this.createChannelAsync(addZone.mslGroupName, addZone.mslZoneTypeNumber, addZone);
+        await this.setObjectNotExistsAsync(`${addZone.mslGroupName}.${addZone.mslZoneTypeNumber}`, { type: 'channel', common: addZone, native: {} });
         this.log.debug(`configAsync->::MiLight zone :${this.namespace}.${addZone.mslGroupName}.${addZone.mslZoneTypeNumber}: was created!`);
 
         // States für addZonesToStorage anlegen und mslStatestore initialisieren
         for (const dp of this.states.statesList(this.config.controllerType, addZone.mslZoneType)) {
-          await this.createStateAsync(addZone.mslGroupName, addZone.mslZoneTypeNumber, dp, this.states.getCommon(dp));
+          await this.setObjectNotExistsAsync(`${addZone.mslGroupName}.${addZone.mslZoneTypeNumber}.${dp}`, { type: 'state', common: this.states.getCommon(dp), native: {} });
           await this.mslStatestore.initState({
             dp,
             val: this.states.getCommon(dp)._def,
@@ -304,10 +356,10 @@ class MilightSmartLight extends utils.Adapter {
           });
         }
 
-        await this.deleteChannelFromEnumAsync(null, addZone.mslGroupName, addZone.mslZoneTypeNumber);
+        await this._removeMemberFromAllEnums(`${this.namespace}.${addZone.mslGroupName}.${addZone.mslZoneTypeNumber}`);
         for (const enumName of _.concat(addZone.mslFunc, addZone.mslRoom)) {
           if (enumName) {
-            await this.addChannelToEnumAsync(enumName, enumName, addZone.mslGroupName, addZone.mslZoneTypeNumber);
+            await this._addMemberToEnum(enumName, `${this.namespace}.${addZone.mslGroupName}.${addZone.mslZoneTypeNumber}`);
             this.log.debug(`configAsync->::${this.namespace}.${addZone.mslGroupName}.${addZone.mslZoneTypeNumber}: was assigned to enum->::${enumName}`);
           }
         }
@@ -318,7 +370,7 @@ class MilightSmartLight extends utils.Adapter {
   /* async deleteEnums() {
     for (const zone of _.flatten([this.addZonesToStorage, this.zonesFromAdmin])) {
       try {
-        await this.deleteChannelFromEnumAsync(null, zone.mslGroupName, zone.mslZoneTypeNumber);
+        await this._removeMemberFromAllEnums(`${this.namespace}.${zone.mslGroupName}.${zone.mslZoneTypeNumber}`);
         this.log.debug('deleteEnums->::Channel was deleted from enum (room and function)!');
       } catch (err) {
         this.log.error(`deleteEnums->::${err.message}`);

@@ -1,8 +1,12 @@
 {
   "common": {
     "name": "milight-smart-light",
-    "version": "1.2.2",
+    "version": "1.2.3",
     "news": {
+      "1.2.3": {
+        "en": "Compatibility with js-controller 7/8: replaced deprecated object/enum methods, fixed crash when creating zones (enumName null)",
+        "de": "Kompatibilität mit js-controller 7/8: veraltete Objekt-/Enum-Methoden ersetzt, Absturz beim Anlegen von Zonen (enumName null) behoben"
+      },
       "1.2.2": {
         "en": "Compatibility check and testing for Node.js 16 and some CSS adjustments",
         "de": "Kompatibilitätsprüfung und Tests für Node.js 16 und einige CSS-Anpassungen",
@@ -140,7 +144,7 @@
     "supportStopInstance": true,
     "dependencies": [
       {
-        "js-controller": ">=1.4.2"
+        "js-controller": ">=3.3.0"
       }
     ],
     "localLinks": {
