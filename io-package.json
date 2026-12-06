@@ -88,7 +88,6 @@
         "zh-cn": "RGB（W）中的错误修复"
       }
     },
-    "title": "milight-smart-light",
     "titleLang": {
       "en": "milight-smart-light for Milight-Bridges",
       "de": "milight-smart-light für Milight-Bridges",
@@ -117,14 +116,15 @@
       "Steiger04 <steiger04@posteo.de>"
     ],
     "keywords": [
-      "ioBroker",
-      "template",
-      "Smart Home",
-      "home automation"
+      "milight",
+      "mi-light",
+      "limitlessled",
+      "easybulb",
+      "ibox",
+      "light"
     ],
     "license": "MIT",
     "platform": "Javascript/Node.js",
-    "main": "main.js",
     "icon": "milight-smart-light.png",
     "enabled": true,
     "extIcon": "https://raw.githubusercontent.com/Steiger04/ioBroker.milight-smart-light/master/admin/milight-smart-light.png",
@@ -140,13 +140,18 @@
     "supportStopInstance": true,
     "dependencies": [
       {
-        "js-controller": ">=1.4.2"
+        "js-controller": ">=6.0.11"
       }
     ],
     "localLinks": {
       "_default": {
         "link": "%protocol%://%ip%:%serverPort%"
       }
+    },
+    "tier": 3,
+    "licenseInformation": {
+      "type": "free",
+      "license": "MIT"
     }
   },
   "native": {
