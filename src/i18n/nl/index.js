@@ -82,6 +82,7 @@ module.exports = {
     thzonenumber: 'Zone',
     thzonetype: 'Type (zone)',
     white: 'Wit',
+    zone0: 'alle',
     zone1: 'een',
     zone2: 'twee',
     zone3: 'drie',

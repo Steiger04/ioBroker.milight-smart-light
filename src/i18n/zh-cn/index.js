@@ -82,6 +82,7 @@ module.exports = {
     thzonenumber: '区',
     thzonetype: '类型（区域）',
     white: '白色',
+    zone0: '全部',
     zone1: '一',
     zone2: '二',
     zone3: '三',

@@ -396,6 +396,12 @@ export default {
         zoneNumbers.length = 4;
       }
 
+      // zone 0 addresses all zones of the bridge at once (one command instead of one per zone)
+      zoneNumbers.unshift({
+        label: this.$t('zonesForm.zone0'),
+        value: '0',
+      });
+
       return zoneNumbers;
     },
     zoneTypeOptions() {
